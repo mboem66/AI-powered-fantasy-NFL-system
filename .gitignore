@@ -27,3 +27,4 @@ tests/test_run_storage.py
 tests/test_recommendation_comparisons.py
 tests/test_rag.py
 tests/test_rag_chat.py
+tests/test_news.py

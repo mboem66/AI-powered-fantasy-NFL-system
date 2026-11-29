@@ -167,7 +167,10 @@ statistics, matchup context, availability reports, and matching player outlooks.
 The terminal assistant filters evidence by player and week, retrieves relevant
 passages, and uses local Qwen to answer with source references. Reports preserve
 the question, evidence, answer, and source timestamps for review. This first stage
-uses local keyword retrieval and does not retrieve external news.
+uses local keyword retrieval. Added CBS Sports and FOX Sports RSS summaries with
+publisher links, publication dates, exact player matching, and pregame time checks.
+News remains separate from numerical forecasts and structured availability decisions;
+missing reports do not imply that a player is healthy.
 Added terminal conversations with saved player/week context and follow-up questions.
 Start/sit questions use the existing Task 4 comparison workflow; ambiguous references
 require a player name, and each turn checks saved sources again.

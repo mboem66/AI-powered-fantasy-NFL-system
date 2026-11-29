@@ -70,23 +70,25 @@ def categories(question):
     q = normalize(question)
     if re.search(r"\b(start|sit|versus|vs|better pick)\b", q):
         raise ValueError("Start/sit comparisons belong to Task 4 for now; use recommendations.compare_players")
-    if re.search(r"\b(weather|news|contract|trade rumors|bet|odds|touchdowns tonight|final score)\b", q):
-        raise ValueError("This snapshot has no news, weather, betting, or live game results")
+    if re.search(r"\b(weather|bet|odds|touchdowns tonight|final score)\b", q):
+        raise ValueError("This snapshot has no weather, betting, or live game results")
+    if re.search(r"\b(news|report(?:s|ed)?|articles?|depth chart|role change|transaction|contract|trade rumors)\b", q):
+        return ["news"]
     if re.search(r"\b(did|actual|result|results|scored)\b", q) and not re.search(r"\b(last game|previous game|recent|prior)\b", q):
         raise ValueError("This index has pregame forecasts and prior statistics, not this week's actual results")
     if re.search(r"\b(injury|injured|designation|status|questionable|playing|active|healthy|availability|knee|hamstring)\b", q):
-        return ["availability"]
+        return ["availability", "news"]
     if re.search(r"\b(usage|target|targets|carries|receptions|attempts|snaps|volume|trend)\b", q):
         return ["usage"]
     if re.search(r"\b(matchup|opponent|defense|difficulty)\b", q):
         return ["matchup"]
     if re.search(r"\b(outlook|preview|summary)\b", q):
-        return ["projection", "performance", "usage", "matchup", "outlook"]
+        return ["projection", "performance", "usage", "matchup", "outlook", "news"]
     if re.search(r"\b(project|projected|projection|predict|predicted|forecast|expect)\b", q):
         return ["projection", "performance", "usage", "matchup"]
     if re.search(r"\b(last|recent|season|average|performance|scored)\b", q):
         return ["performance"]
-    raise ValueError("Ask about an outlook, projection, prior performance, usage, matchup, or saved availability")
+    raise ValueError("Ask about an outlook, projection, prior performance, usage, matchup, saved availability, or news")
 
 
 def retrieve(records, question, season, week, player=None, top_k=6, now=None, max_age_hours=24):
@@ -103,12 +105,16 @@ def retrieve(records, question, season, week, player=None, top_k=6, now=None, ma
     selected_categories = categories(question)
     chunks = [dict(c) for c in row["chunks"] if c["category"] in selected_categories]
     if not chunks:
-        raise ValueError("No saved evidence for this question")
+        raise ValueError("No eligible saved reports for this player/week. Refresh news and rebuild the index; no report is not proof of no injury")
     # Rank only inside the correct player/week. Similar names cannot cross this boundary.
     vectorizer = TfidfVectorizer(ngram_range=(1, 2), strip_accents="unicode")
     matrix = vectorizer.fit_transform([c["category"] + " " + c["text"] for c in chunks] + [question])
     scores = (matrix[:-1] @ matrix[-1].T).toarray().ravel()
-    ranked = sorted(zip(chunks, scores), key=lambda item: (-item[1], item[0]["id"]))[:top_k]
+    ranked = sorted(zip(chunks, scores), key=lambda item: (-item[1], item[0]["id"]))
+    news = sorted([pair for pair in ranked if pair[0]["category"] == "news"], key=lambda pair: pair[0]["published_at"], reverse=True)
+    # Preserve dated reports together; a newer summary must not hide contrary older evidence.
+    base = [pair for pair in ranked if pair[0]["category"] != "news"]
+    ranked = (base[:max(0, top_k - len(news[:3]))] + news[:3])[:top_k]
     evidence = [c | {"score": float(score)} for c, score in ranked]
     status = availability_sentence(row["availability"], now, max_age_hours)
     status = status or "No designation was listed in the fresh matched snapshot; this does not confirm active status."
@@ -119,6 +125,14 @@ def retrieve(records, question, season, week, player=None, top_k=6, now=None, ma
     except ValueError:
         age = None
     warnings = []
+    if news:
+        warnings.append("News is dated context, not an input that changed this saved projection. Reports may disagree; publication time alone does not resolve an injury status.")
+    for chunk in evidence:
+        if chunk["category"] == "news":
+            published = datetime.fromisoformat(chunk["published_at"])
+            if (now - published).total_seconds() / 3600 > chunk["stale_after_hours"]:
+                chunk["text"] += " This report is older than the news freshness limit; treat it as historical context."
+                warnings.append(f"News from {chunk['publisher']} dated {chunk['published_at']} is older than the freshness limit.")
     if age is None or age < 0 or age > max_age_hours:
         warnings.append("Availability retrieval time is missing, invalid, or older than the freshness limit; it is not current confirmation.")
     for chunk in evidence:
@@ -127,5 +141,6 @@ def retrieve(records, question, season, week, player=None, top_k=6, now=None, ma
     return {"player": row["player_display_name"], "player_id": row["player_id"], "season": season, "week": week,
             "forecast_created_at": row["forecast_created_at"], "game_date": row["game_date"],
             "feature_cutoff": row["feature_cutoff"], "availability_note": status,
+            "news_as_of": row.get("news_as_of"),
             "availability_retrieved_at": checked, "injury_report_date": row["availability"].get("injury_report_date"),
             "warnings": warnings, "evidence": evidence}

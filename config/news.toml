@@ -1,0 +1,17 @@
+# Public links from the publishers' RSS pages. FOX's partnerKey is part of its public feed URL.
+lookback_days = 7
+stale_after_hours = 48
+max_articles_per_player = 3
+timeout_seconds = 30
+
+[[feeds]]
+id = "cbs"
+name = "CBS Sports"
+url = "https://www.cbssports.com/rss/headlines/nfl"
+article_host = "cbssports.com"
+
+[[feeds]]
+id = "fox"
+name = "FOX Sports"
+url = "https://api.foxsports.com/v2/content/optimized-rss?partnerKey=MB0Wehpmuj2lUhuRhQaafhBjAJqaPU244mlTDK1i&size=30&tags=fs%2Fnfl"
+article_host = "foxsports.com"

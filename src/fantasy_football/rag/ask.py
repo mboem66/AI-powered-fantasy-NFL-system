@@ -15,6 +15,7 @@ from fantasy_football.rag.build_index import source_run, hash_file
 from fantasy_football.rag.retrieve import load_index, retrieve
 from fantasy_football.recommendations.generate_outlooks import save, digest
 from fantasy_football.recommendations.player_context import unstarted
+from fantasy_football.rag.refresh_news import load_news
 
 
 def checked_index(root, season, week):
@@ -38,6 +39,12 @@ def ask(question, week, season, player=None, retrieval_only=False, root=PROJECT_
     folder, manifest, records = checked_index(root, season, week)
     age = tomllib.loads((root / "config/api_nfl.toml").read_text())["max_snapshot_age_hours"]
     facts = retrieve(records, question, season, week, player, options["top_k"], now, age)
+    news_path, _ = load_news(root)
+    if news_path and str(news_path) != manifest.get("news", {}).get("snapshot"):
+        facts["warnings"].append("A newer news snapshot is available. Rebuild the index to include eligible reports.")
+    failed = [name for name, info in manifest.get("news", {}).get("feeds", {}).items() if info["status"] != "ok"]
+    if failed:
+        facts["warnings"].append("Some news feeds failed at refresh; retained reports may be old: " + ", ".join(failed))
     pointer = root / "data/api_nfl/latest.json"
     if pointer.exists():
         snapshot = json.loads(pointer.read_text())["snapshot"]
@@ -73,12 +80,17 @@ def display(report):
     elif not result["draft"]["sentences"]:
         lines.append("The retrieved evidence is insufficient to answer this question.")
     else:
-        lines += [f"{s['text']} [{s['source_id']}]" for s in result["draft"]["sentences"]]
+        sources = {e["id"]: e for e in facts["evidence"]}
+        for sentence in result["draft"]["sentences"]:
+            source = sources[sentence["source_id"]]
+            prefix = f"{source['publisher']} report ({source['published_at'][:10]}), excerpt: " if source["category"] == "news" else ""
+            lines.append(f"{prefix}{sentence['text']} [{sentence['source_id']}]")
     lines += ["", "Saved availability: " + facts["availability_note"],
               f"Retrieved: {facts['availability_retrieved_at'] or 'unknown'}; report date: {facts['injury_report_date'] or 'unknown'}."]
     lines += ["NOTE: " + warning for warning in facts["warnings"]]
     lines += ["", "Sources (retrieved evidence):"]
     lines += [f"[{s['id']}] {s['category']} - {s['source']} ({s['kind']})" for s in facts["evidence"]]
+    lines += [f"  Published: {s['published_at']}; first retrieved: {s['retrieved_at']}" for s in facts["evidence"] if s["category"] == "news"]
     lines += ["", f"Saved: {report['output']}"]
     return "\n".join(lines)
 

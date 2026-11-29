@@ -17,7 +17,7 @@ def validate(draft, retrieval, max_sentences=4):
     if len(draft["sentences"]) > max_sentences:
         return ["Answer is too long"]
     sources = {e["id"]: e for e in retrieval["evidence"]}
-    errors = []
+    errors, quoted = [], {}
     for sentence in draft["sentences"]:
         if not isinstance(sentence, dict) or set(sentence) != {"text", "source_id"}:
             errors.append("Each sentence needs text and source_id")
@@ -25,6 +25,11 @@ def validate(draft, retrieval, max_sentences=4):
         text, source = sentence["text"], sentence["source_id"]
         if not isinstance(text, str) or not text.strip() or len(text) > 650 or not isinstance(source, str) or source not in sources:
             errors.append("Empty/long sentence or unknown citation")
+            continue
+        if sources[source]["category"] == "news":
+            quoted[source] = quoted.get(source, 0) + 1
+            if text not in sources[source].get("excerpts", []) or quoted[source] > 1 or len(text.split()) > 25:
+                errors.append("News must use one supplied verbatim excerpt, at most 25 words per source")
             continue
         allowed = sources[source]["text"].replace(retrieval["player"], "Player")
         checked = text.replace(retrieval["player"], "Player")
@@ -39,18 +44,24 @@ def validate(draft, retrieval, max_sentences=4):
 
 def generate(question, retrieval, settings, prompt, max_sentences=4):
     model = model_digest(settings)
+    # UI cautions are not citable passages. Passing them as facts led to wrong-source citations.
+    context = {k: retrieval[k] for k in ("player", "season", "week", "evidence", "warnings")}
     schema = {"type": "object", "properties": {"sentences": {"type": "array", "maxItems": max_sentences,
         "items": {"type": "object", "properties": {"text": {"type": "string"},
             "source_id": {"type": "string", "enum": [e["id"] for e in retrieval["evidence"]]}},
             "required": ["text", "source_id"], "additionalProperties": False}}},
         "required": ["sentences"], "additionalProperties": False}
+    if all(e["category"] == "news" for e in retrieval["evidence"]):
+        schema["properties"]["sentences"]["maxItems"] = min(max_sentences, len(retrieval["evidence"]))
+        schema["properties"]["sentences"]["items"]["properties"]["text"]["enum"] = list(dict.fromkeys(
+            excerpt for e in retrieval["evidence"] for excerpt in e["excerpts"]))
     attempts = []
     for _ in range(2):
         response = requests.post(settings["url"] + "/api/chat", json={
             "model": settings["model"], "stream": False, "think": False, "keep_alive": "10m", "format": schema,
             "options": {k: settings[k] for k in ("temperature", "seed", "num_ctx", "num_predict")},
             "messages": [{"role": "system", "content": prompt},
-                         {"role": "user", "content": json.dumps({"question": question, "context": retrieval})}]},
+                         {"role": "user", "content": json.dumps({"question": question, "context": context})}]},
             timeout=settings["timeout_seconds"])
         response.raise_for_status()
         body = response.json()

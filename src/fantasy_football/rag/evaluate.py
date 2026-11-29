@@ -16,6 +16,7 @@ def evaluate(root=PROJECT_ROOT, season=2026, week=11, with_llm=False):
     qb = next(r for r in records if r["position"] == "QB")
     injury = next((r for r in records if r["availability"].get("availability_status") not in {None, "unknown", "not_listed"}), preferred)
     name = preferred["player_display_name"]
+    news_player = next((r for r in records if any(c["category"] == "news" for c in r["chunks"])), None)
     cases = [(f"What is {name}'s outlook?", "projection"),
              (f"What is {name}'s projected PPR?", "projection"),
              (f"How has {name}'s target usage changed?", "usage"),
@@ -32,7 +33,7 @@ def evaluate(root=PROJECT_ROOT, season=2026, week=11, with_llm=False):
              (f"What is {name}'s {season - 1} outlook?", None),
              ("What is Imaginary Example Person's outlook?", None),
              (f"Should I start {name}?", None),
-             (f"What is {name}'s latest news?", None),
+             (f"What is {(news_player or preferred)['player_display_name']}'s latest news?", "news" if news_player else None),
              (f"What is {name}'s weather?", None),
              (f"What was {name}'s outlook last week?", None),
              (f"Give {name} and {qb['player_display_name']} outlooks", None)]

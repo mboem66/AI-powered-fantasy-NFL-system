@@ -11,6 +11,7 @@ import polars as pl
 from fantasy_football.config import PROJECT_ROOT, load_settings
 from fantasy_football.data.storage import pending_run, publish_run
 from fantasy_football.recommendations.comparison import load_inputs, evidence_for
+from fantasy_football.rag.news_context import attach_news
 
 
 def hash_file(path):
@@ -36,6 +37,8 @@ def outlooks_for(root, folder):
     """Only accepted outlooks from this exact forecast run can be attached."""
     found = {}
     for path in sorted((root / "artifacts/task4/outlooks").glob("[0-9]*/manifest.json")):
+        if not (path.parent / "OUTLOOKS.md").exists():
+            continue  # A running generator rewrites its manifest after every player.
         report = json.loads(path.read_text(encoding="utf-8"))
         if Path(report["prediction_run"]).resolve() != folder.resolve():
             continue
@@ -112,6 +115,10 @@ def build(root=PROJECT_ROOT, season=2026, week=11, run=None, now=None):
                         "availability": availability, "chunks": chunks})
     if not records:
         raise ValueError("No eligible LSTM players to index")
+    news_path, news_report = attach_news(records, root, now)
+    if news_path:
+        sources.add(news_path)
+        sources.add(root / f"data/raw/schedules/{season}.parquet")
     parent = root / "artifacts/task5/indexes"
     parent.mkdir(parents=True, exist_ok=True)
     output = parent / now.strftime("%Y%m%dT%H%M%S%fZ")
@@ -125,7 +132,8 @@ def build(root=PROJECT_ROOT, season=2026, week=11, run=None, now=None):
                     "players": len(records), "chunks": sum(len(r["chunks"]) for r in records), "excluded_non_lstm": excluded,
                     "records_sha256": hash_file(staging / "records.json"),
                     "sources": {str(p.relative_to(root)): hash_file(p) for p in sorted(sources)},
-                    "note": "One saved forecast run; no current outcomes, external news, or live injury lookup."}
+                    "news": news_report,
+                    "note": "One saved forecast run plus optional dated RSS summaries; no live injury lookup or changed projections."}
         (staging / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         publish_run(staging, output)
     print(f"Indexed {len(records)} players for {season} Week {week}. Saved: {output}")

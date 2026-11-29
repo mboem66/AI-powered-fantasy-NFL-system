@@ -77,7 +77,8 @@ def plan(question, state, records):
         if len(previous) != 1 or not (pronoun or elliptical):
             raise ValueError("Please name a player; use his/him only after selecting one player")
         players = previous
-    topics = [("availability", r"injury|status|questionable|healthy|availability|designation"),
+    topics = [("news", r"news|report(?:s|ed)?|articles?|depth chart|role change"),
+              ("availability", r"injury|status|questionable|healthy|availability|designation"),
               ("usage", r"usage|targets?|carries|receptions|attempts|snaps|volume|trend"),
               ("matchup", r"matchup|opponent|defense|difficulty"),
               ("projection", r"project\w*|predict\w*|forecast"),
@@ -103,12 +104,14 @@ def plan(question, state, records):
 def respond(question, state, root=PROJECT_ROOT, retrieval_only=False):
     if not question.strip() or len(question) > 1000:
         raise ValueError("Use a question between 1 and 1000 characters")
-    if re.search(r"\b(weather|news|betting|odds|half ppr|non ppr|standard scoring|superflex)\b", normalize(question)):
-        raise ValueError("This chat uses saved full-PPR data only; external news/weather and other scoring formats are not supported")
+    if re.search(r"\b(weather|betting|odds|half ppr|non ppr|standard scoring|superflex)\b", normalize(question)):
+        raise ValueError("This chat uses saved full-PPR data only; weather and other scoring formats are not supported")
     season, week = scope(question, state)
     _, manifest, records = checked_index(root, season, week)
     planned = plan(question, state, records)
     if planned["route"] == "comparison":
+        if re.search(r"\b(news|reports?|articles?)\b", normalize(question)):
+            raise ValueError("Task 4 comparisons do not incorporate RSS reports yet. Ask about each player's news separately")
         report = compare_players(*planned["players"], week, season, root=root,
                                  run=Path(manifest["prediction_run"]).name, use_llm=not retrieval_only)
         text = display_comparison(report)
