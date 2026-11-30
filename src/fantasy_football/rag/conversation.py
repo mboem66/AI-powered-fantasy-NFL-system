@@ -73,12 +73,13 @@ def plan(question, state, records):
         raise ValueError("Which player do you mean? Name one player for this follow-up")
     if not players:
         # Do not attach an unknown named player to the previous answer silently.
-        elliptical = re.fullmatch(r"(?:what about |and )?(?:the )?(?:matchup|usage|injury|projection|season average|recent usage)", q)
+        elliptical = re.fullmatch(r"(?:what about |and )?(?:the )?(?:matchup|usage|injury|projection|season average|recent usage|risk|upside|boom|bust)", q)
         if len(previous) != 1 or not (pronoun or elliptical):
             raise ValueError("Please name a player; use his/him only after selecting one player")
         players = previous
     topics = [("news", r"news|report(?:s|ed)?|articles?|depth chart|role change"),
               ("availability", r"injury|status|questionable|healthy|availability|designation"),
+              ("risk", r"boom|bust|risk|upside|probabilit\w*|chances?|scoring targets"),
               ("usage", r"usage|targets?|carries|receptions|attempts|snaps|volume|trend"),
               ("matchup", r"matchup|opponent|defense|difficulty"),
               ("projection", r"project\w*|predict\w*|forecast"),

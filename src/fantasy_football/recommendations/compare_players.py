@@ -11,7 +11,7 @@ import polars as pl
 import requests
 
 from fantasy_football.config import PROJECT_ROOT, load_settings
-from fantasy_football.modeling import lstm
+from fantasy_football.modeling import lstm, risk
 from fantasy_football.recommendations import attribution, comparison_llm
 from fantasy_football.recommendations.comparison import load_inputs, take, resolve, prepare_pair
 from fantasy_football.recommendations.generate_outlooks import digest, save
@@ -74,8 +74,9 @@ def compare_players(player_a, player_b, week, season, root=PROJECT_ROOT, run=Non
     calibration = json.loads(calibration_path.read_text())
     if Path(summary["selection_run"]).name != calibration["source_run"]:
         raise ValueError("Calibration belongs to a different selected LSTM run")
+    risk_path, risk_model = risk.load_model(root, summary["selection_run"], required=False)
     facts = prepare_pair(*combined, slices[0]["sequences"][0], slices[1]["sequences"][0], calibration,
-                         now=now, max_age_hours=age)
+                         now=now, max_age_hours=age, risk_model=risk_model)
     for side, outlook in zip(("A", "B"), outlook_facts):
         facts["evidence"][f"{side}.matchup"] = facts["players"][side] + ": " + outlook["matchup_sentence"]
     bundle = lstm.load(folder / "model")
@@ -93,6 +94,8 @@ def compare_players(player_a, player_b, week, season, root=PROJECT_ROOT, run=Non
     if any(not unstarted(schedules.get(r["game_id"]), datetime.now(timezone.utc)) for r in selected):
         raise ValueError("Game started during comparison; start/sit recommendation withheld")
     report = {"created_at_utc": datetime.now(timezone.utc).isoformat(), "prediction_run": str(folder),
+              "risk_model": str(risk_path) if risk_path else None,
+              "risk_model_sha256": risk.sha256(risk_path) if risk_path else None,
               "calibration_file": str(calibration_path), "calibration_sha256": hashlib.sha256(calibration_path.read_bytes()).hexdigest(),
               "prediction_sha256": hashlib.sha256((folder / "predictions.parquet").read_bytes()).hexdigest(),
               "player_ids": [r["player_id"] for r in selected], "facts": facts, "attributions": explanations,
@@ -121,6 +124,11 @@ def display(report):
               "", report["recommendation"], "", "Availability notes:"]
     lines += [facts["evidence"].get(f"{side}.availability", facts["players"][side] + ": No designation in the fresh, matched snapshot.") for side in ("A", "B")]
     lines += ["", "Matchup notes:"] + [facts["evidence"][f"{side}.matchup"] for side in ("A", "B")]
+    if facts.get("risk"):
+        lines += ["", "Scoring risk and shared targets:"]
+        for side in ("A", "B"):
+            lines += [facts["evidence"][f"{side}.relative_risk"], facts["evidence"][f"{side}.scoring_targets"]]
+        lines += ["", facts["risk_note"]]
     lines += ["", facts["uncertainty_note"], "", "Model contributions (PPR relative to a synthetic reference):"]
     for side, explanation in report["attributions"].items():
         top = sorted(explanation["contributions_ppr"].items(), key=lambda item: abs(item[1]), reverse=True)[:5]

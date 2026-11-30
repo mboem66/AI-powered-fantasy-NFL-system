@@ -18,11 +18,13 @@ def model_digest(settings):
 
 
 def generate(settings, prompt, facts):
+    properties = {k: {"type": "string"} for k in ("projection", "performance")}
+    if "risk_sentences" in facts:
+        properties["risk"] = {"type": "string", "enum": facts["risk_sentences"]}
     response = requests.post(settings["url"] + "/api/chat", json={
         "model": settings["model"], "stream": False, "think": False, "keep_alive": "10m",
-        "format": {"type": "object", "properties": {k: {"type": "string"}
-                   for k in ("projection", "performance")},
-                   "required": ["projection", "performance"], "additionalProperties": False},
+        "format": {"type": "object", "properties": properties,
+                   "required": list(properties), "additionalProperties": False},
         "options": {k: settings[k] for k in ("temperature", "seed", "num_ctx", "num_predict")},
         "messages": [{"role": "system", "content": prompt},
                      {"role": "user", "content": json.dumps(facts)}]},
@@ -42,8 +44,11 @@ def generate(settings, prompt, facts):
 
 def validate(draft, facts):
     errors = []
-    if not isinstance(draft, dict) or set(draft) != {"projection", "performance"}:
-        return ["Expected projection and performance sentences"]
+    expected = {"projection", "performance"} | ({"risk"} if "risk_sentences" in facts else set())
+    if not isinstance(draft, dict) or set(draft) != expected:
+        return ["Expected fields: " + ", ".join(sorted(expected))]
+    if "risk_sentences" in facts and draft["risk"] not in facts["risk_sentences"]:
+        errors.append("Risk must use one exact supplied sentence; do not invent probabilities")
     required = {"projection": [facts["projected_ppr"], facts["recent_ppr_average"]],
                 "performance": [facts["last_game_ppr"], *facts["usage_averages"].values()]}
     for key, values in required.items():

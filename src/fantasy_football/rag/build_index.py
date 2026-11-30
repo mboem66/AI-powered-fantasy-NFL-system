@@ -10,6 +10,7 @@ import polars as pl
 
 from fantasy_football.config import PROJECT_ROOT, load_settings
 from fantasy_football.data.storage import pending_run, publish_run
+from fantasy_football.modeling import risk
 from fantasy_football.recommendations.comparison import load_inputs, evidence_for
 from fantasy_football.rag.news_context import attach_news
 
@@ -59,6 +60,9 @@ def build(root=PROJECT_ROOT, season=2026, week=11, run=None, now=None):
     now = now or datetime.now(timezone.utc)
     folder, predictions = source_run(root, season, week, run)
     summary = json.loads((folder / "summary.json").read_text())
+    risk_path, risk_model = risk.load_model(root, summary.get("selection_run", ""), required=False)
+    if risk_model is not None and season <= risk_model["calibration_season"]:
+        raise ValueError("Risk index season must follow calibration season")
     created = datetime.fromisoformat(summary["created_at_utc"])
     if created.tzinfo is None or created > now:
         raise ValueError("Forecast timestamp is missing timezone or is in the future")
@@ -70,6 +74,9 @@ def build(root=PROJECT_ROOT, season=2026, week=11, run=None, now=None):
     outlooks = outlooks_for(root, folder)
     records, excluded = [], []
     sources = {folder / f for f in ("summary.json", "predictions.parquet", "upcoming_rows.parquet", "upcoming_sequences.npz")}
+    if risk_path:
+        sources.add(risk_path)
+        sources.add(root / "config/risk.toml")
     availability_fields = ("availability_status", "injury_description", "injury_report_date",
                            "availability_checked_at", "availability_decision")
     for prediction in predictions.to_dicts():
@@ -102,6 +109,12 @@ def build(root=PROJECT_ROOT, season=2026, week=11, run=None, now=None):
             groups["outlook"] = [attached[0]]
             sources.add(attached[1])
         chunks = []
+        if risk_model is not None:
+            result = risk.estimate(risk_model, row["position"], prediction["predicted_ppr_points"])
+            wording = risk.sentences(result)
+            chunks.append({"id": hashlib.sha256(f"{folder.name}:{row['player_id']}:{row['game_id']}:risk".encode()).hexdigest()[:16],
+                           "category": "risk", "text": " ".join(wording), "excerpts": wording,
+                           "source": str(risk_path.relative_to(root)), "kind": "historical_error_estimate"})
         for category, texts in groups.items():
             if not texts:
                 continue

@@ -1,0 +1,5 @@
+# A boom/bust is relative to this player's saved LSTM projection.
+relative_margin = 0.30
+minimum_margin_ppr = 5.0
+# Shared targets make comparisons between players easier to interpret.
+scoring_targets = [10, 15, 20]

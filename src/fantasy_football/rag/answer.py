@@ -26,6 +26,10 @@ def validate(draft, retrieval, max_sentences=4):
         if not isinstance(text, str) or not text.strip() or len(text) > 650 or not isinstance(source, str) or source not in sources:
             errors.append("Empty/long sentence or unknown citation")
             continue
+        if sources[source]["category"] == "risk":
+            if text not in sources[source].get("excerpts", []):
+                errors.append("Risk wording must match a supplied estimate and preserve its qualification")
+            continue
         if sources[source]["category"] == "news":
             quoted[source] = quoted.get(source, 0) + 1
             if text not in sources[source].get("excerpts", []) or quoted[source] > 1 or len(text.split()) > 25:
@@ -53,6 +57,10 @@ def generate(question, retrieval, settings, prompt, max_sentences=4):
         "required": ["sentences"], "additionalProperties": False}
     if all(e["category"] == "news" for e in retrieval["evidence"]):
         schema["properties"]["sentences"]["maxItems"] = min(max_sentences, len(retrieval["evidence"]))
+        schema["properties"]["sentences"]["items"]["properties"]["text"]["enum"] = list(dict.fromkeys(
+            excerpt for e in retrieval["evidence"] for excerpt in e["excerpts"]))
+    if all(e["category"] == "risk" for e in retrieval["evidence"]):
+        schema["properties"]["sentences"]["maxItems"] = 2
         schema["properties"]["sentences"]["items"]["properties"]["text"]["enum"] = list(dict.fromkeys(
             excerpt for e in retrieval["evidence"] for excerpt in e["excerpts"]))
     attempts = []

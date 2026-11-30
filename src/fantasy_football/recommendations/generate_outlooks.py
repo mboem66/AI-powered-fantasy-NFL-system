@@ -13,6 +13,7 @@ import requests
 
 from fantasy_football.config import PROJECT_ROOT
 from fantasy_football.config import load_settings
+from fantasy_football.modeling import risk
 from fantasy_football.recommendations import local_llm
 from fantasy_football.recommendations.player_context import context, matchup_reference, unstarted
 
@@ -58,6 +59,9 @@ def main():
     else:
         raise ValueError("No completed LSTM run found for this season/week")
     summary = json.loads((folder / "summary.json").read_text())
+    risk_path, risk_model = risk.load_model(root, summary["selection_run"], required=False)
+    if risk_model is not None and args.season <= risk_model["calibration_season"]:
+        raise ValueError("Outlook season must follow the risk calibration season")
     cutoff = date.fromisoformat(summary["feature_cutoff_exclusive"])
     reference, schedules = matchup_reference(root, cutoff)
     rows = pl.read_parquet(folder / "upcoming_rows.parquet").to_dicts()
@@ -80,6 +84,8 @@ def main():
     output.mkdir(parents=True)
     cache.mkdir(exist_ok=True)
     report = {"prediction_run": str(folder), "created_at_utc": now.isoformat(),
+              "risk_model": str(risk_path) if risk_path else None,
+              "risk_model_sha256": risk.sha256(risk_path) if risk_path else None,
               "season": args.season, "week": args.week, "model_digest": model,
               "counts": {"saved_weekly_predictions": predictions.height, "lstm_above_threshold": above_threshold,
                          "unstarted": unstarted_count, "selected": len(candidates)},
@@ -101,8 +107,12 @@ def main():
                     raise ValueError("Saved sequence contains unknown or post-cutoff game")
             facts = context(prediction, rows[index], arrays["values"][index, :arrays["lengths"][index]],
                             reference, cutoff, datetime.now(timezone.utc), max_age_hours)
+            if risk_model is not None:
+                facts["risk"] = risk.estimate(risk_model, prediction["position"], prediction["predicted_ppr_points"])
+                facts["writing_facts"]["risk_sentences"] = risk.sentences(facts["risk"])
             key = digest({"facts": facts, "prompt": prompt, "settings": settings, "model": model,
-                          "prediction_run": str(folder), "validator_version": 2})
+                          "prediction_run": str(folder), "validator_version": 3,
+                          "risk_model_sha256": report["risk_model_sha256"]})
             cached = cache / f"{key}.json"
             result = json.loads(cached.read_text()) if cached.exists() else None
             if result is not None:
@@ -121,7 +131,7 @@ def main():
                 result["errors"].append("Game started during generation")
             result["outlook"] = "" if result["errors"] else " ".join(part for part in [
                 result["draft"]["projection"], result["draft"]["performance"],
-                facts["matchup_sentence"], facts["availability_sentence"]] if part)
+                facts["matchup_sentence"], facts["availability_sentence"], result["draft"].get("risk", "")] if part)
         except (ValueError, KeyError, requests.RequestException) as exc:
             result = {"player": name, "errors": [str(exc)], "outlook": ""}
         report["results"].append(result)

@@ -8,6 +8,7 @@ import polars as pl
 from fantasy_football.recommendations import uncertainty
 from fantasy_football.recommendations.player_context import availability_sentence
 from fantasy_football.modeling.sequences import SEQUENCE_FIELDS
+from fantasy_football.modeling import risk
 
 
 def load_inputs(folder, prefix):
@@ -87,7 +88,7 @@ def evidence_for(side, row, sequence, historical=False, now=None, max_age_hours=
     return evidence
 
 
-def prepare_pair(a, b, sequence_a, sequence_b, calibration, historical=False, now=None, max_age_hours=24):
+def prepare_pair(a, b, sequence_a, sequence_b, calibration, historical=False, now=None, max_age_hours=24, risk_model=None):
     check_pair(a, b)
     if not len(sequence_a) or not len(sequence_b):
         raise ValueError("Both players need current-season history")
@@ -97,8 +98,18 @@ def prepare_pair(a, b, sequence_a, sequence_b, calibration, historical=False, no
         {"prediction": b["lstm_prediction"], "position": b["position"]})
     evidence = evidence_for("A", a, sequence_a, historical, now, max_age_hours)
     evidence.update(evidence_for("B", b, sequence_b, historical, now, max_age_hours))
+    risks = {}
+    if risk_model is not None:
+        for side, row in (("A", a), ("B", b)):
+            if row["season"] <= risk_model["calibration_season"]:
+                raise ValueError("Risk cannot use calibration outcomes from the same or a later season")
+            risks[side] = risk.estimate(risk_model, row["position"], row["lstm_prediction"])
+            relative, targets = risk.sentences(risks[side])
+            evidence[f"{side}.relative_risk"] = row["player_display_name"] + ": " + relative
+            evidence[f"{side}.scoring_targets"] = row["player_display_name"] + ": " + targets
     return {"players": {"A": a["player_display_name"], "B": b["player_display_name"]},
             "season": a["season"], "week": a["week"], "model_preference": preference,
             "probabilities": probabilities, "uncertainty_note": uncertainty.NOTE,
+            "risk": risks, "risk_note": risk.NOTE if risks else "No matching Task 6 estimates attached.",
             "ranges": {side: uncertainty.interval(calibration, row["position"], row["lstm_prediction"])
                        for side, row in (("A", a), ("B", b))}, "evidence": evidence}

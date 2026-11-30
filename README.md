@@ -174,3 +174,16 @@ missing reports do not imply that a player is healthy.
 Added terminal conversations with saved player/week context and follow-up questions.
 Start/sit questions use the existing Task 4 comparison workflow; ambiguous references
 require a player name, and each turn checks saved sources again.
+
+## Task 6: Boom/Bust and Risk Prediction
+
+Added experimental scoring probabilities alongside saved LSTM projections. A boom
+or bust is above or below the projection by more than the larger of **5 PPR points
+or 30%**. Results also show the chance of reaching **10, 15, and 20 PPR**, providing
+shared targets for comparing players with different projections.
+
+Estimates use historical LSTM errors grouped by position and projection level,
+with development on 2024 and retrospective evaluation on 2025. Separate weekly
+outputs preserve the original forecasts. Risk figures are available to player
+outlooks, two-player comparisons, and the fantasy assistant. These are scoring
+estimates, not probabilities of playing or guarantees of individual performance.

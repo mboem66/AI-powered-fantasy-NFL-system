@@ -78,6 +78,8 @@ def categories(question):
         raise ValueError("This index has pregame forecasts and prior statistics, not this week's actual results")
     if re.search(r"\b(injury|injured|designation|status|questionable|playing|active|healthy|availability|knee|hamstring)\b", q):
         return ["availability", "news"]
+    if re.search(r"\b(boom|bust|risk|upside|probability|probabilities|chance|chances|scoring targets)\b", q):
+        return ["risk"]
     if re.search(r"\b(usage|target|targets|carries|receptions|attempts|snaps|volume|trend)\b", q):
         return ["usage"]
     if re.search(r"\b(matchup|opponent|defense|difficulty)\b", q):
@@ -105,6 +107,8 @@ def retrieve(records, question, season, week, player=None, top_k=6, now=None, ma
     selected_categories = categories(question)
     chunks = [dict(c) for c in row["chunks"] if c["category"] in selected_categories]
     if not chunks:
+        if selected_categories == ["risk"]:
+            raise ValueError("No saved risk estimates; build the Task 6 model and rebuild this index")
         raise ValueError("No eligible saved reports for this player/week. Refresh news and rebuild the index; no report is not proof of no injury")
     # Rank only inside the correct player/week. Similar names cannot cross this boundary.
     vectorizer = TfidfVectorizer(ngram_range=(1, 2), strip_accents="unicode")
