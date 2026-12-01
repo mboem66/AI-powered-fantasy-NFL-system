@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fantasy_football.config import PROJECT_ROOT
 from fantasy_football.rag.ask import ask, checked_index, display
-from fantasy_football.rag.retrieve import normalize
+from fantasy_football.rag.retrieve import normalize, categories
 from fantasy_football.recommendations.compare_players import compare_players, display as display_comparison
 
 
@@ -59,18 +59,23 @@ def plan(question, state, records):
                        (not stat_comparison and re.search(r"\b(him|them|those)\b", q))))
     by_id = {r["player_id"]: r for r in records}
     previous = [by_id[p] for p in state.get("players", []) if p in by_id]
+    attached = [by_id[p] for p in state.get("attachments", []) if p in by_id]
+    if attached:
+        previous = attached
     pronoun = bool(re.search(r"\b(he|his|him)\b", q))
     if comparison:
         if len(players) == 1 and pronoun and len(previous) == 1 and previous[0]["player_id"] != players[0]["player_id"]:
             players = previous + players
-        elif not players and len(previous) == 2 and re.search(r"\b(them|those|both|who)\b", q):
+        elif not players and len(previous) == 2 and (attached or re.search(r"\b(them|those|both|who)\b", q)):
             players = previous
         if len(players) != 2:
             raise ValueError("Name two players to compare; 'him' requires one previously selected player")
         return {"route": "comparison", "players": [r["player_id"] for r in players], "topic": "outlook",
                 "question": question}
-    if len(players) > 1 or (not players and len(previous) > 1):
-        raise ValueError("Which player do you mean? Name one player for this follow-up")
+    if not players and previous and (attached or re.search(r"\b(them|their|those|both|these|each|all)\b", q)):
+        if len(previous) > 1 and pronoun:
+            raise ValueError("Name one player when asking about him, or ask about their stats together")
+        players = previous
     if not players:
         # Do not attach an unknown named player to the previous answer silently.
         elliptical = re.fullmatch(r"(?:what about |and )?(?:the )?(?:matchup|usage|injury|projection|season average|recent usage|risk|upside|boom|bust)", q)
@@ -79,12 +84,12 @@ def plan(question, state, records):
         players = previous
     topics = [("news", r"news|report(?:s|ed)?|articles?|depth chart|role change"),
               ("availability", r"injury|status|questionable|healthy|availability|designation"),
-              ("risk", r"boom|bust|risk|upside|probabilit\w*|chances?|scoring targets"),
+              ("risk", r"boom|bust|risks?|upside|probabilit\w*|chances?|scoring targets"),
               ("usage", r"usage|targets?|carries|receptions|attempts|snaps|volume|trend"),
-              ("matchup", r"matchup|opponent|defense|difficulty"),
+              ("matchup", r"matchups?|opponents?|defense|difficulty"),
               ("projection", r"project\w*|predict\w*|forecast"),
               ("performance", r"last game|recent|season average|performance|scored"),
-              ("outlook", r"outlook|preview|summary")]
+              ("outlook", r"outlooks?|previews?|summar(?:y|ies)")]
     topic = next((name for name, pattern in topics if re.search(r"\b(?:" + pattern + r")\b", q)), None)
     rewritten = question
     if topic is None:
@@ -99,7 +104,10 @@ def plan(question, state, records):
             raise ValueError("Ask about this player's outlook, projection, usage, matchup, performance, or availability")
         topic = state.get("topic", "outlook")
         rewritten = f"What is {players[0]['player_display_name']}'s {topic}?"
-    return {"route": "player", "players": [players[0]["player_id"]], "topic": topic, "question": rewritten}
+    if len(players) > 6:
+        raise ValueError("Ask about up to six players at a time")
+    return {"route": "group" if len(players) > 1 else "player",
+            "players": [p["player_id"] for p in players], "topic": topic, "question": rewritten}
 
 
 def respond(question, state, root=PROJECT_ROOT, retrieval_only=False, run=None, weekly_records=None):
@@ -115,6 +123,22 @@ def respond(question, state, root=PROJECT_ROOT, retrieval_only=False, run=None, 
     else:
         _, manifest, records = checked_index(root, season, week, **({"run": run} if run else {}))
     planned = plan(question, state, records)
+    if planned["route"] == "group":
+        categories(planned["question"])  # Preserve unsupported/live-result checks before rewriting.
+        # Generate and validate each player's answer against their own forecast.
+        by_id = {r["player_id"]: r for r in records}
+        reports = []
+        for identity in planned["players"]:
+            row = by_id[identity]
+            source = row["source_run"] if weekly_records is not None else run
+            # A single-player retrieval must not contain the other attached names.
+            player_question = f"What is {row['player_display_name']}'s {planned['topic']}?"
+            report = ask(player_question, week, season, identity, retrieval_only, root=root,
+                         **({"run": source} if source else {}))
+            reports.append({"player": row["player_display_name"], "report": report["output"], "text": display(report)})
+        return {"text": "\n\n".join(r["text"] for r in reports), "report": None, "reports": reports,
+                "state": {"season": season, "week": week, "players": planned["players"], "topic": planned["topic"]},
+                "route": "group", "resolved_question": planned["question"]}
     extra = {}
     if weekly_records is not None:
         sources = {r["player_id"]: r["source_run"] for r in records}

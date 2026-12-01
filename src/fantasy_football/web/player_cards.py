@@ -49,7 +49,7 @@ def photo(url):
         return None
 
 
-def card_html(player, image=None, accent="#35bb9c", recent=None, compact=False):
+def card_html(player, image=None, accent="#94abc4", recent=None, compact=False):
     name = str(player["player_display_name"])
     initials = "".join(part[0] for part in name.split()[:2]).upper()
     portrait = (f'<img src="{escape(image, quote=True)}" alt="{escape(name)} headshot">' if image else
@@ -70,7 +70,7 @@ def card_html(player, image=None, accent="#35bb9c", recent=None, compact=False):
     .ff-player-card{{border:1px solid #71809655;border-top:3px solid {accent};border-radius:16px;
         background:var(--ff-panel);color:var(--ff-text);padding:20px;min-height:285px;box-sizing:border-box}}
     .ff-card-top{{display:flex;align-items:center;gap:16px;margin-bottom:18px}}
-    .ff-portrait{{width:100px;height:100px;flex-shrink:0;border-radius:16px;background:linear-gradient(145deg,#35bb9c22,#7898f522);
+    .ff-portrait{{width:100px;height:100px;flex-shrink:0;border-radius:16px;background:linear-gradient(145deg,#94abc422,#74819422);
         display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:30px;font-weight:700}}
     .ff-portrait img{{width:100%;height:100%;object-fit:contain}}
     .ff-card-name{{font-family:'Bahnschrift','Arial Narrow',sans-serif;font-size:25px;font-weight:700;line-height:1.15}}
@@ -93,6 +93,6 @@ def card_html(player, image=None, accent="#35bb9c", recent=None, compact=False):
     <div class="ff-card-note">Forecast: {escape(str(saved))}</div></article>'''
 
 
-def render(player, images, accent="#35bb9c", recent=None, compact=False):
+def render(player, images, accent="#94abc4", recent=None, compact=False):
     url = images.get(player["player_id"])
     st.html(card_html(player, photo(url) if url else None, accent, recent, compact))

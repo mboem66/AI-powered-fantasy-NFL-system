@@ -14,7 +14,7 @@ from fantasy_football.rag.refresh_news import load_news
 
 def style():
     light = st.session_state.get("appearance") == "Light"
-    bg, panel, fg = ("#f5f7fa", "#ffffff", "#192638") if light else ("#0d1420", "#151f2e", "#edf2f7")
+    bg, panel, fg = ("#eef0f3", "#ffffff", "#26313f") if light else ("#22272e", "#2c333d", "#edf0f4")
     st.html(f"""<style>
     :root {{ --ff-bg:{bg}; --ff-panel:{panel}; --ff-text:{fg}; }}
     .stApp,[data-testid="stAppViewContainer"],[data-testid="stMain"],[data-testid="stHeader"] {{background:{bg};color:{fg}}}
@@ -26,31 +26,54 @@ def style():
     [data-testid="stChatInput"] {{background:{panel}!important;border:1px solid #71809666}}
     </style>""")
     st.html("""<style>
-    .block-container {padding-top:4rem;padding-bottom:7rem;max-width:1440px}
+    .block-container {padding-top:4rem;padding-bottom:7rem;max-width:1600px}
     /* Local Windows font stacks keep the demo offline and add a sports editorial feel. */
     .stApp {font-family:'Segoe UI',Tahoma,sans-serif}
-    h1,h2,h3 {font-family:'Bahnschrift SemiCondensed','Bahnschrift','Arial Narrow',sans-serif!important;
-        letter-spacing:.015em!important;font-weight:700!important}
+    h1,h2,h3 {font-family:'Segoe UI','Calibri',sans-serif!important;
+        letter-spacing:-.02em!important;font-weight:600!important}
     [data-testid="stMetricValue"] {font-family:'Bahnschrift','Arial Narrow',sans-serif!important;font-variant-numeric:tabular-nums}
     .ff-kicker {font-family:'Bahnschrift','Arial Narrow',sans-serif}
     [data-testid="stMetric"] {background:var(--ff-panel);
-        border:1px solid #71809644;border-radius:14px;padding:16px}
-    .ff-kicker {font-size:.75rem;font-weight:800;letter-spacing:.16em;color:#35bb9c}
-    .ff-hero {padding:10px 0 20px;border-bottom:1px solid #35bb9c44;margin-bottom:22px}
-    .ff-hero h1 {margin:0;font-size:2.6rem}
+        border:1px solid #71809644;border-radius:10px;padding:16px}
+    .ff-kicker {font-size:.75rem;font-weight:800;letter-spacing:.16em;color:#94abc4}
+    .ff-hero {padding:8px 0 20px;margin-bottom:8px}
+    .ff-hero h1 {margin:0;font-size:1.9rem}
     .ff-brand {padding:12px 0 24px;display:flex;flex-direction:column;gap:6px}
-    .ff-brand span {font-size:12px;letter-spacing:.12em;color:#35bb9c;font-weight:700}
+    .ff-brand span {font-size:12px;letter-spacing:.12em;color:#94abc4;font-weight:700}
     .ff-brand strong {font-family:'Bahnschrift',sans-serif;font-size:23px;color:var(--ff-text)}
     .ff-brand small {font-size:10px;letter-spacing:.09em;opacity:.7}
     .st-key-main_navigation {margin-bottom:20px}
     .st-key-main_navigation [role="radiogroup"] {gap:6px;width:100%;align-items:stretch}
     .st-key-main_navigation label {padding:11px 14px!important;border:1px solid transparent;
         border-radius:9px;transition:background .15s;width:100%!important;max-width:none!important;box-sizing:border-box;margin:0!important}
-    .st-key-main_navigation label:hover {background:#35bb9c12;border-color:#35bb9c44}
-    .st-key-main_navigation label:has(input:checked) {background:#35bb9c22;border-color:#35bb9c77;
-        box-shadow:inset 3px 0 #35bb9c;font-weight:700}
+    .st-key-main_navigation label:hover {background:#94abc412;border-color:#94abc444}
+    .st-key-main_navigation label:has(input:checked) {background:#94abc422;border-color:#94abc477;
+        box-shadow:inset 3px 0 #94abc4;font-weight:700}
     .st-key-main_navigation label>div>div:first-child {display:none}
-    .st-key-main_navigation label:focus-within {outline:2px solid #35bb9c;outline-offset:2px}
+    .st-key-main_navigation label:focus-within {outline:2px solid #94abc4;outline-offset:2px}
+    .ff-week-heading {display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
+        font-size:11px;letter-spacing:.08em;padding:8px 0;color:var(--ff-text)}
+    .ff-week-heading span {opacity:.6}
+    .ff-games {display:flex;gap:10px;overflow-x:auto;padding:0 0 10px;scrollbar-width:thin}
+    .ff-game {min-width:165px;background:var(--ff-panel);border:1px solid #8796a633;border-radius:8px;padding:12px 14px;color:var(--ff-text)}
+    .ff-game small {font-size:9px;letter-spacing:.1em;opacity:.65}
+    .ff-game>div {display:flex;justify-content:space-between;margin:7px 0;font-size:15px;font-variant-numeric:tabular-nums}
+    .ff-game footer {font-size:10px;opacity:.6;white-space:nowrap}
+    .ff-leaders {display:flex;align-items:stretch;background:var(--ff-panel);border:1px solid #8796a633;
+        border-radius:8px;overflow:hidden;color:var(--ff-text);margin-bottom:18px}
+    .ff-leader-heading {padding:10px 14px;display:flex;flex-direction:column;justify-content:center;
+        gap:6px;flex-shrink:0;border-right:1px solid #8796a633;font-size:10px;letter-spacing:.07em}
+    .ff-leader-heading label {font-size:10px;letter-spacing:0;opacity:.7}
+    .ff-leader-window {overflow:hidden;flex:1;min-width:0}
+    .ff-leader-track {display:flex;width:max-content;animation:ff-leaders 100s linear infinite}
+    .ff-leader-track>div {display:flex;flex-shrink:0}
+    .ff-leader-track span {padding:12px 24px;display:flex;gap:12px;align-items:center;white-space:nowrap;font-size:12px;border-right:1px solid #8796a633}
+    .ff-leader-track em {font-style:normal;font-size:9px;letter-spacing:.06em;opacity:.6}
+    .ff-leader-track b {color:#94abc4;font-variant-numeric:tabular-nums}
+    .ff-leaders:hover .ff-leader-track,.ff-leaders:focus-within .ff-leader-track,
+    .ff-leaders:has(input:checked) .ff-leader-track {animation-play-state:paused}
+    @keyframes ff-leaders {to {transform:translateX(-50%)}}
+    @media(prefers-reduced-motion:reduce) {.ff-leader-track {animation:none}.ff-leader-window {overflow:auto}}
     </style>""")
 
 
@@ -80,7 +103,7 @@ def scoring_edge(facts):
     for index in sorted(range(3), key=lambda i: values[i] * 1000 - units[i], reverse=True)[:1000-sum(units)]:
         units[index] += 1
     names = [facts["players"]["A"], "Tie", facts["players"]["B"]]
-    colors = ["#35bb9c", "#8794a8", "#7898f5"]
+    colors = ["#94abc4", "#8794a8", "#7898f5"]
     labels = [f"{name}: {value / 10:.1f}%" for name, value in zip(names, units)]
     st.subheader("Estimated scoring edge")
     st.write(f"**{labels[0]}**  ·  **{labels[2]}**" + (f"  ·  {labels[1]}" if values[1] else ""))
@@ -150,9 +173,9 @@ def ticker(root=PROJECT_ROOT):
         links = '<span>No headlines from the last seven days. Refresh the saved news feeds.</span>'
     st.html(f"""<style>
     .ff-news {{position:fixed;bottom:0;left:0;right:0;z-index:1000001;background:var(--ff-bg);color:var(--ff-text);
-        border-top:2px solid #35bb9c;padding:8px 18px;box-shadow:0 -4px 18px #0002;font-size:12px}}
+        border-top:2px solid #94abc4;padding:8px 18px;box-shadow:0 -4px 18px #0002;font-size:12px}}
     .ff-news-head {{display:flex;gap:16px;align-items:center;flex-wrap:wrap}}
-    .ff-news-head strong {{color:#35bb9c}} .ff-news input {{margin-right:4px}}
+    .ff-news-head strong {{color:#94abc4}} .ff-news input {{margin-right:4px}}
     .ff-strip {{overflow:auto;white-space:nowrap;padding-top:6px}}
     .ff-track {{display:inline-flex;gap:44px;animation:ff-scroll 130s linear infinite}}
     .ff-track a {{color:var(--ff-text);text-decoration:none;font-size:14px}} .ff-track small {{opacity:.65;margin-left:8px}}

@@ -4,12 +4,12 @@ import polars as pl
 import requests
 import streamlit as st
 
-from fantasy_football.web import dashboard, team_page, profile_page, ai_pages, league_pages
+from fantasy_football.web import dashboard, team_page, profile_page, ai_pages, league_pages, week_header, settings_page
 from fantasy_football.web.player_data import player_catalog
 from fantasy_football.web.presentation import style, ticker
 from fantasy_football.web.saved_data import forecast_catalog, load_forecast, load_full_week
 
-PAGES = ["Overview", "My Teams", "Player Profiles", "Player Comparison", "Fantasy Assistant", "NFL Stats", "Prediction Results"]
+PAGES = ["Overview", "My Teams", "Player Profiles", "Player Comparison", "Fantasy Assistant", "NFL Stats", "Prediction Results", "Settings"]
 
 
 def main():
@@ -17,7 +17,6 @@ def main():
     if "navigate_to" in st.session_state:
         st.session_state["page"] = st.session_state.pop("navigate_to")
     style()
-    st.html('<div class="ff-hero"><div class="ff-kicker">AI FANTASY FOOTBALL ASSISTANT CAPSTONE · FULL PPR</div><h1>Your next lineup starts here.</h1></div>')
     with st.sidebar:
         st.html('<div class="ff-brand"><span>AI FANTASY FOOTBALL</span><strong>Assistant Capstone</strong><small>WEEKLY INSIGHTS · FULL PPR</small></div>')
         with st.container(key="main_navigation"):
@@ -52,18 +51,12 @@ def main():
         entry = next(r for r in runs if r["run"] == selected)
     st.sidebar.button("Reload saved files")
     st.sidebar.caption("LSTM only · Updates remain in your terminal")
-    st.caption(f"{season} · Week {week} · Full week: latest saved pregame LSTM forecast per player-game" if full_week else
-               f"{season} · Week {week} · Forecast saved {entry['saved_at']} · Features before {entry['feature_cutoff']}")
-    with st.expander("About this snapshot"):
-        st.write("Saved projections can include games that have since started. Availability reports are dated evidence, not live confirmation. Missing projections are not zero-point predictions.")
-        if full_week:
-            st.write("Earlier games remain visible. Each player's facts come from their original forecast. Saved statuses are not live availability. Missing pregame forecasts remain missing. NFL Stats and Prediction Results already cover the selected week independently of forecast snapshots.")
-        else:
-            st.code(entry["run"])
+    week_header.render(season, week)
+    st.html(f'<div class="ff-hero"><div class="ff-kicker">AI FANTASY FOOTBALL ASSISTANT CAPSTONE</div><h1>{season} · Week {week}</h1></div>')
+    skipped = 0
     try:
         if full_week:
             predictions, skipped = load_full_week(runs)
-            st.caption(f"Combined {predictions.height} player-games from {predictions['source_run'].n_unique()} snapshots. Excluded {skipped} rows with missing/invalid timing, future timestamps, or post-kickoff publication.")
         else:
             predictions = load_forecast(entry)
         if page == "Overview":
@@ -77,6 +70,8 @@ def main():
             ai_pages.assistant(entry, predictions)
         elif page == "NFL Stats":
             league_pages.stats_page(entry)
+        elif page == "Settings":
+            settings_page.render(entry, predictions, skipped)
         else:
             league_pages.reports_page(entry)
     except (OSError, ValueError, KeyError, pl.exceptions.PolarsError, requests.RequestException) as exc:

@@ -22,6 +22,14 @@ from fantasy_football.web import player_cards
 
 def clean_answer(turn):
     """Render accepted prose; retain the complete audit text in a closed expander."""
+    if turn.get("reports"):
+        parts, notices = [], []
+        for item in turn["reports"]:
+            prose, note = clean_answer(item)
+            parts.append(f"**{item['player']}**\n\n{prose}")
+            if note and note not in notices:
+                notices.append(note)
+        return "\n\n".join(parts), " ".join(notices)
     if turn.get("error") or not turn.get("report"):
         return turn["text"], ""
     folder = Path(turn["report"])
@@ -175,10 +183,17 @@ def assistant(entry, predictions):
     players = {r["player_id"]: r for r in records}
     if st.session_state.get("assistant_player") not in players:
         st.session_state["assistant_player"] = None
-    attached = st.selectbox("Attach a player profile (optional)", [None] + list(players),
-                           format_func=lambda k: "Use names in my question" if k is None else label(players[k]), key="assistant_player")
+    # Keep profile-page shortcuts working while allowing several attached players.
+    seed = st.session_state.get("assistant_player")
+    if seed and st.session_state.get("attachment_seed") != seed:
+        st.session_state["assistant_players"] = [seed]
+        st.session_state["attachment_seed"] = seed
+    st.session_state["assistant_players"] = [p for p in st.session_state.get("assistant_players", []) if p in players]
+    attached = st.multiselect("Attach player profiles (optional)", list(players),
+                             format_func=lambda k: label(players[k]), key="assistant_players", max_selections=6)
     if attached:
-        st.caption("Profile attached: " + players[attached]["player_display_name"] + ". Ask about his projection, usage, matchup, news, or risk.")
+        st.caption("Profiles attached: " + ", ".join(players[p]["player_display_name"] for p in attached))
+        st.caption("Ask about their outlooks, usage, matchups, or risk. For a start/sit comparison, select or name exactly two players.")
     for turn in chat["turns"]:
         with st.chat_message("user"):
             st.write(turn["question"])
@@ -187,7 +202,7 @@ def assistant(entry, predictions):
             st.write(clean)
             if notes:
                 st.caption(notes)
-            if turn.get("report"):
+            if turn.get("report") or turn.get("reports"):
                 with st.expander("Sources and saved details"):
                     st.text(turn["text"])
     # Keep the composer in the page flow, above the fixed news footer.
@@ -196,13 +211,15 @@ def assistant(entry, predictions):
     if question:
         memory = dict(chat["state"])
         if attached:
-            memory["players"] = [attached]
+            memory["players"] = attached
+        memory["attachments"] = attached
         try:
             with st.spinner("Retrieving player evidence…" if retrieval_only else "Qwen is reading the saved evidence…"):
                 result = respond(question, memory, retrieval_only=retrieval_only,
                     **({"weekly_records": records} if full_week else {"run": entry["run"]}))
             chat["state"] = result["state"]
-            turn = {"question": question, "text": result["text"], "report": result["report"]}
+            turn = {"question": question, "text": result["text"], "report": result["report"],
+                    "reports": result.get("reports", []), "attached_players": attached}
         except (ValueError, OSError, requests.RequestException) as exc:
             turn = {"question": question, "text": "Please check: " + str(exc), "error": True}
         chat["turns"].append(turn)

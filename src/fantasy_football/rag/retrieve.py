@@ -85,9 +85,9 @@ def categories(question):
         return ["risk"]
     if re.search(r"\b(usage|target|targets|carries|receptions|attempts|snaps|volume|trend)\b", q):
         return ["usage"]
-    if re.search(r"\b(matchup|opponent|defense|difficulty)\b", q):
+    if re.search(r"\b(matchups?|opponents?|defense|difficulty)\b", q):
         return ["matchup"]
-    if re.search(r"\b(outlook|preview|summary)\b", q):
+    if re.search(r"\b(outlooks?|previews?|summar(?:y|ies))\b", q):
         return ["projection", "performance", "usage", "matchup", "outlook", "news"]
     if re.search(r"\b(project|projected|projection|predict|predicted|forecast|expect)\b", q):
         return ["projection", "performance", "usage", "matchup"]
