@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import unicodedata
+from pathlib import Path
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 
@@ -16,12 +17,14 @@ def normalize(text):
     return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
 
-def load_index(root, season, week):
+def load_index(root, season, week, run=None):
     for folder in sorted((root / "artifacts/task5/indexes").glob("[0-9]*"), reverse=True):
         if not (folder / "manifest.json").exists():
             continue
         manifest = json.loads((folder / "manifest.json").read_text())
         if (manifest["season"], manifest["week"]) != (season, week):
+            continue
+        if run and Path(manifest["prediction_run"]).name != run:
             continue
         raw = (folder / "records.json").read_bytes()
         if manifest["schema_version"] != 1 or hashlib.sha256(raw).hexdigest() != manifest["records_sha256"]:

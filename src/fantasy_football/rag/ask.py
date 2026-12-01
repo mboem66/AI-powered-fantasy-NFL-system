@@ -18,10 +18,10 @@ from fantasy_football.recommendations.player_context import unstarted
 from fantasy_football.rag.refresh_news import load_news
 
 
-def checked_index(root, season, week):
+def checked_index(root, season, week, run=None):
     """Shared source checks for single-player answers and conversational comparisons."""
-    folder, manifest, records = load_index(root, season, week)
-    latest, _ = source_run(root, season, week)
+    folder, manifest, records = load_index(root, season, week, **({"run": run} if run else {}))
+    latest, _ = source_run(root, season, week, **({"run": run} if run else {}))
     if latest.resolve() != Path(manifest["prediction_run"]).resolve():
         raise ValueError("Newer forecasts exist for this week. Rebuild the Task 5 index first")
     for relative, expected in manifest["sources"].items():
@@ -31,12 +31,12 @@ def checked_index(root, season, week):
     return folder, manifest, records
 
 
-def ask(question, week, season, player=None, retrieval_only=False, root=PROJECT_ROOT, now=None):
+def ask(question, week, season, player=None, retrieval_only=False, root=PROJECT_ROOT, now=None, run=None):
     now = now or datetime.now(timezone.utc)
     options = tomllib.loads((root / "config/rag.toml").read_text())
     if not question.strip() or len(question) > options["max_question_chars"]:
         raise ValueError("Question is empty or exceeds the configured length limit")
-    folder, manifest, records = checked_index(root, season, week)
+    folder, manifest, records = checked_index(root, season, week, **({"run": run} if run else {}))
     age = tomllib.loads((root / "config/api_nfl.toml").read_text())["max_snapshot_age_hours"]
     facts = retrieve(records, question, season, week, player, options["top_k"], now, age)
     news_path, _ = load_news(root)

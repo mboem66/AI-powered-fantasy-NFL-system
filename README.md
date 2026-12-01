@@ -187,3 +187,13 @@ with development on 2024 and retrospective evaluation on 2025. Separate weekly
 outputs preserve the original forecasts. Risk figures are available to player
 outlooks, two-player comparisons, and the fantasy assistant. These are scoring
 estimates, not probabilities of playing or guarantees of individual performance.
+
+## Local Web App
+
+Added a Streamlit dashboard with saved LSTM projections, player profiles and outlooks,
+two-player comparisons, and the local fantasy assistant. Multiple named teams can
+save starters and bench players, with an optional second FLEX slot. The app also
+shows NFL statistical leaders, team offense/defense rankings, and saved prediction
+results. Dark/light appearance and a scrolling saved-news feed complete the interface.
+The full-week dashboard retains each player-game's latest saved pregame LSTM forecast
+across snapshots, with timestamps and access to its original supporting evidence.

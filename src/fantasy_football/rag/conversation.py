@@ -102,25 +102,38 @@ def plan(question, state, records):
     return {"route": "player", "players": [players[0]["player_id"]], "topic": topic, "question": rewritten}
 
 
-def respond(question, state, root=PROJECT_ROOT, retrieval_only=False):
+def respond(question, state, root=PROJECT_ROOT, retrieval_only=False, run=None, weekly_records=None):
     if not question.strip() or len(question) > 1000:
         raise ValueError("Use a question between 1 and 1000 characters")
     if re.search(r"\b(weather|betting|odds|half ppr|non ppr|standard scoring|superflex)\b", normalize(question)):
         raise ValueError("This chat uses saved full-PPR data only; weather and other scoring formats are not supported")
     season, week = scope(question, state)
-    _, manifest, records = checked_index(root, season, week)
+    if (run or weekly_records is not None) and (season, week) != (state["season"], state["week"]):
+        raise ValueError("Use the app's season/week selectors to change the conversation scope")
+    if weekly_records is not None:
+        records = weekly_records
+    else:
+        _, manifest, records = checked_index(root, season, week, **({"run": run} if run else {}))
     planned = plan(question, state, records)
+    extra = {}
+    if weekly_records is not None:
+        sources = {r["player_id"]: r["source_run"] for r in records}
+        run = sources[planned["players"][0]]
+        _, manifest, _ = checked_index(root, season, week, run=run)
+        if planned["route"] == "comparison":
+            extra = {"run_b": sources[planned["players"][1]], "allow_started": True}
     if planned["route"] == "comparison":
         if re.search(r"\b(news|reports?|articles?)\b", normalize(question)):
             raise ValueError("Task 4 comparisons do not incorporate RSS reports yet. Ask about each player's news separately")
         report = compare_players(*planned["players"], week, season, root=root,
-                                 run=Path(manifest["prediction_run"]).name, use_llm=not retrieval_only)
+                                 run=Path(manifest["prediction_run"]).name, use_llm=not retrieval_only, **extra)
         text = display_comparison(report)
         pointer = root / "data/api_nfl/latest.json"
         if pointer.exists() and Path(manifest.get("availability_snapshot") or "").name != json.loads(pointer.read_text())["snapshot"]:
             text += "\nNOTE: A different availability snapshot exists. Refresh LSTM forecasts and rebuild the index to use it."
     else:
-        report = ask(planned["question"], week, season, planned["players"][0], retrieval_only, root=root)
+        report = ask(planned["question"], week, season, planned["players"][0], retrieval_only, root=root,
+                     **({"run": run} if run else {}))
         text = display(report)
     memory = {"season": season, "week": week, "players": planned["players"], "topic": planned["topic"]}
     return {"text": text, "state": memory, "route": planned["route"], "report": report["output"],
