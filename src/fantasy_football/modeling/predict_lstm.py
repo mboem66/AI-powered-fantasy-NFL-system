@@ -14,7 +14,7 @@ from fantasy_football.config import PROJECT_ROOT, load_settings
 from fantasy_football.data.cleaning import require_unique
 from fantasy_football.data.availability import apply_availability, prediction_columns
 from fantasy_football.features.build_features import build, EASTERN, next_games
-from fantasy_football.modeling import lstm
+from fantasy_football.modeling import lstm, intervals
 from fantasy_football.modeling.prepare import IDENTIFIERS, TARGET, POSITIONS, make_model, model_inputs, select_records
 from fantasy_football.modeling.sequences import make_sequences, save_sequences
 from fantasy_football.modeling.train_lstm import load_history
@@ -97,6 +97,7 @@ def run(root=PROJECT_ROOT, model_run=None, settings=None, now=None):
                   "fallback_rows": int((~has_history).sum()),
                   "note": "Experimental LSTM; Task 2 Linear remains available. Saved sources only; refresh with update first."}
         (folder / "summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        intervals.attach_to_run(folder, root, model_run)
         publish_run(folder, output)
     print(f"Saved {upcoming.height} predictions ({report['fallback_rows']} Linear fallbacks) to {output}", flush=True)
     return output

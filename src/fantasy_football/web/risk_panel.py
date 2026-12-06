@@ -1,7 +1,10 @@
 """Shared scoring-risk panel tied to the player's saved forecast."""
 
+import json
+
 import streamlit as st
-from fantasy_football.modeling import risk
+from fantasy_football.config import PROJECT_ROOT
+from fantasy_football.modeling import risk, intervals
 from fantasy_football.web import player_data
 from fantasy_football.web.presentation import display_table
 
@@ -36,7 +39,39 @@ def scoring_bar(estimate, projection):
     st.caption("Scoring ranges, not probability widths. Bust extends below the bar; boom extends above it. Exact thresholds count as normal.")
 
 
+def calibrated_range(entry, prediction):
+    """Keep the target coverage distinct from observed historical coverage."""
+    if prediction.get("prediction_method") != "lstm":
+        return
+    try:
+        summary = json.loads((entry["folder"] / "summary.json").read_text())
+        path, model = intervals.load(PROJECT_ROOT, summary["selection_run"])
+        if model is None or entry["season"] <= model["calibration_season"]:
+            return
+        bounds = intervals.estimate(model, prediction["position"], prediction["predicted_ppr_points"])
+        st.subheader("Prediction uncertainty")
+        st.metric("80% target prediction interval", f"{bounds['lower']:.1f} to {bounds['upper']:.1f} PPR")
+        st.caption("A calibrated scoring range, not confidence in the exact projection. Wider ranges mean more scoring uncertainty.")
+        with st.expander("How this range was checked"):
+            st.write(f"Calibrated on {bounds['calibration_records']:,} out-of-sample 2025 player-games. Group: {bounds['calibration_group']}.")
+            for report_path in sorted((PROJECT_ROOT / "artifacts/task6/interval_evaluations").glob("[0-9]*/evaluation.json"), reverse=True):
+                report = json.loads(report_path.read_text())
+                if report["calibration_sha256"] != risk.sha256(path):
+                    continue
+                display_table([{"Evaluation": r["scope"].title(), "Group": r["group"], "Player-games": r["records"],
+                                "Observed coverage": f"{r['coverage']:.1%}", "Mean width (PPR)": round(r["mean_width"], 2)}
+                               for r in report["metrics"] if r["method"] == "calibrated" and r["group"] in
+                               ("overall", prediction["position"], "projection_" + intervals.projection_band(prediction["predicted_ppr_points"]))])
+                st.caption(f"Evaluation saved {report['created_at_utc'][:10]}. Prospective scored records: {report['prospective_records']}.")
+                break
+            st.caption("Historical forecasts can display this newly calibrated range, but it was not necessarily available before their games.")
+            st.caption(intervals.NOTE)
+    except (ValueError, OSError, KeyError) as exc:
+        st.warning(f"Calibrated range unavailable: {exc}")
+
+
 def render(entry, prediction):
+    calibrated_range(entry, prediction)
     st.subheader("Scoring risk")
     try:
         path, model = player_data.risk_model(entry)

@@ -48,7 +48,13 @@ def clean_answer(turn):
         for sentence in result["draft"]["sentences"]:
             source = evidence[sentence["source_id"]]
             prefix = f"{source['publisher']} reported on {source['published_at'][:10]}: " if source["category"] == "news" else ""
-            lines.append(prefix + sentence["text"])
+            text = sentence["text"]
+            if source["category"] == "risk":
+                # Keep technical qualifications in the saved source details.
+                text = text.replace(", conditional on the eligible player population, not a chance of playing", "")
+                text = text.replace("Experimental shared-target scoring estimates put", "Estimated scoring probabilities are")
+                text = text.replace("Experimental scoring estimates put", "Estimated scoring outcomes are")
+            lines.append(prefix + text)
         notes = []
         if any("started" in w for w in facts["warnings"]):
             notes.append("This describes the saved pregame outlook; the game has already started or its kickoff cannot be verified.")

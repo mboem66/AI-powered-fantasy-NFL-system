@@ -1,4 +1,6 @@
 # Local retrieval settings; Qwen connection/model settings stay in outlooks.toml.
 top_k = 6
 max_question_chars = 1000
-max_answer_sentences = 4
+max_answer_sentences = 6
+# Allow room for explanation text plus its structured citations.
+answer_tokens = 900

@@ -56,6 +56,8 @@ def ask(question, week, season, player=None, retrieval_only=False, root=PROJECT_
     if schedule is None or schedule.height != 1 or not unstarted(schedule.row(0, named=True), now):
         facts["warnings"].append("This game has started, finished, or has no verified future kickoff. Answers describe a saved pregame snapshot, not live results.")
     settings = tomllib.loads((root / "config/outlooks.toml").read_text())
+    # Chat needs more room than the short, scheduled player outlooks.
+    settings["num_predict"] = options.get("answer_tokens", settings["num_predict"])
     prompt = (root / "config/prompts/rag_answer.txt").read_text(encoding="utf-8")
     result = None if retrieval_only else generate(question, facts, settings, prompt, options["max_answer_sentences"])
     report = {"question": question, "created_at_utc": now.isoformat(), "index": str(folder),

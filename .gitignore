@@ -30,3 +30,4 @@ tests/test_rag_chat.py
 tests/test_news.py
 tests/test_risk.py
 tests/test_web_app.py
+tests/test_intervals.py

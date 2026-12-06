@@ -188,6 +188,13 @@ outputs preserve the original forecasts. Risk figures are available to player
 outlooks, two-player comparisons, and the fantasy assistant. These are scoring
 estimates, not probabilities of playing or guarantees of individual performance.
 
+Added calibrated 80% prediction intervals using out-of-sample 2025 LSTM errors,
+grouped by position and projected scoring level. Archived 2026 forecasts provide
+retrospective coverage and interval-width checks, including subgroup diagnostics.
+New forecasts save their interval calibration and timestamp for separate prospective
+evaluation. Player profiles show the range and its measured coverage; 80% is a
+population target, not a guarantee for an individual player.
+
 ## Local Web App
 
 Added a Streamlit dashboard with saved LSTM projections, player profiles and outlooks,
